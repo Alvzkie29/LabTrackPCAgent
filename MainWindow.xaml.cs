@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private const int LabUtcOffsetHours = 8;   // Philippine time, same as the server
     private const int WarningMinutes = 5;
     private TimeOnly? _classEnd;               // end time of the class the student recorded
+    private DateTimeOffset? _classDeadline;
     private System.Windows.Threading.DispatcherTimer? _classTimer;
     private bool _classWarned;
 
@@ -155,7 +156,9 @@ public partial class MainWindow : Window
 
     private void StartClassTimer()
     {
+        var classEnd = _classEnd;
         StopClassTimer();
+        _classEnd = classEnd;
         if (_classEnd is null) return;
 
         // If the class has already ended (a late login), give the same short warning period
@@ -163,6 +166,11 @@ public partial class MainWindow : Window
         var now = TimeOnly.FromDateTime(DateTime.UtcNow.AddHours(LabUtcOffsetHours));
         if (now >= _classEnd.Value)
             _classEnd = now.AddMinutes(WarningMinutes);
+
+        var remaining = _classEnd.Value.ToTimeSpan() - now.ToTimeSpan();
+        if (remaining < TimeSpan.Zero) remaining += TimeSpan.FromDays(1);
+        _classDeadline = DateTimeOffset.UtcNow + remaining;
+        _endSession?.SetSessionEnd(_classDeadline.Value);
 
         _classWarned = false;
         _classTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
@@ -176,14 +184,14 @@ public partial class MainWindow : Window
         _classTimer?.Stop();
         _classTimer = null;
         _classEnd = null;
+        _classDeadline = null;
     }
 
     private void CheckClassEnd()
     {
-        if (_classEnd is null) return;
+        if (_classDeadline is null) return;
 
-        var now = TimeOnly.FromDateTime(DateTime.UtcNow.AddHours(LabUtcOffsetHours));
-        var minutesLeft = (_classEnd.Value.ToTimeSpan() - now.ToTimeSpan()).TotalMinutes;
+        var minutesLeft = (_classDeadline.Value - DateTimeOffset.UtcNow).TotalMinutes;
 
         if (minutesLeft <= 0)
         {

@@ -23,6 +23,9 @@ public partial class EndSessionWindow : Window
     private readonly Forms.NotifyIcon _trayIcon;
     private readonly Forms.ContextMenuStrip _trayMenu;
     private readonly System.Drawing.Icon _trayImage;
+    private readonly System.Diagnostics.Stopwatch _elapsed = System.Diagnostics.Stopwatch.StartNew();
+    private readonly System.Windows.Threading.DispatcherTimer _displayTimer;
+    private DateTimeOffset? _sessionEndsAt;
 
     public event EventHandler? EndRequested;
 
@@ -32,6 +35,10 @@ public partial class EndSessionWindow : Window
 
         NameText.Text = fullName;
         InfoText.Text = info;
+        _displayTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _displayTimer.Tick += (_, _) => UpdateTimer();
+        UpdateTimer();
+        _displayTimer.Start();
 
         using (var resource = Application.GetResourceStream(new Uri("pack://application:,,,/LabTrackAgent;component/Assets/labtrack.ico")).Stream)
             _trayImage = new System.Drawing.Icon(resource, Forms.SystemInformation.SmallIconSize);
@@ -71,6 +78,8 @@ public partial class EndSessionWindow : Window
         Application.Current.SessionEnding += OnSessionEnding;
         Closed += (_, _) =>
         {
+            _displayTimer.Stop();
+            _elapsed.Stop();
             Application.Current.SessionEnding -= OnSessionEnding;
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
@@ -86,6 +95,25 @@ public partial class EndSessionWindow : Window
     }
 
     private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e) => _allowClose = true;
+
+    public void SetSessionEnd(DateTimeOffset endsAt)
+    {
+        _sessionEndsAt = endsAt;
+        UpdateTimer();
+    }
+
+    private void UpdateTimer()
+    {
+        var duration = _sessionEndsAt is { } end ? end - DateTimeOffset.UtcNow : _elapsed.Elapsed;
+        var seconds = Math.Max(0, (long)(_sessionEndsAt.HasValue
+            ? Math.Ceiling(duration.TotalSeconds) : Math.Floor(duration.TotalSeconds)));
+        var time = $"{seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}";
+        TimerText.Text = $"{(_sessionEndsAt.HasValue ? "Remaining" : "Elapsed")}: {time}";
+        CompactTimerText.Text = time;
+        CompactTimerText.ToolTip = TimerText.Text;
+        DockedTimerText.Text = time;
+        DockedTimerText.ToolTip = TimerText.Text;
+    }
 
     private Rect GetWorkArea()
     {
@@ -147,7 +175,7 @@ public partial class EndSessionWindow : Window
             ExpandedPanel.Visibility = !docked && !_isCompact ? Visibility.Visible : Visibility.Collapsed;
             CompactPanel.Visibility = !docked && _isCompact ? Visibility.Visible : Visibility.Collapsed;
             VerticalPanel.Visibility = docked ? Visibility.Visible : Visibility.Collapsed;
-            Width = docked ? 52 : _isCompact ? 164 : 430;
+            Width = docked ? 70 : _isCompact ? 180 : 430;
             UpdateLayout();
         }
         finally { _updatingPresentation = false; }

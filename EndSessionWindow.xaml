@@ -76,6 +76,7 @@
                     <TextBlock x:Name="InfoText" Foreground="#75665E" FontSize="10" Margin="0,1,0,0"
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    <TextBlock x:Name="TimerText" Foreground="#800000" FontSize="11" FontWeight="SemiBold" Margin="0,2,0,0"/>
                 </StackPanel>
 
                 <Button Grid.Column="2" Content="End Session" Style="{StaticResource SessionButton}"
@@ -104,7 +105,7 @@
                     <ColumnDefinition Width="24"/>
                 </Grid.ColumnDefinitions>
                 <Image Source="Assets/labtrack.png" Width="18" Height="18"/>
-                <TextBlock Grid.Column="1" Text="Session" FontSize="11" Foreground="#800000"
+                <TextBlock x:Name="CompactTimerText" Grid.Column="1" FontSize="11" Foreground="#800000"
                            Margin="6,0,0,0" VerticalAlignment="Center"/>
                 <Button x:Name="ShowSessionButton" Grid.Column="2" Style="{StaticResource SessionIconButton}"
                         Height="22" ToolTip="Show session details" AutomationProperties.Name="Show session details"
@@ -122,6 +123,7 @@
             <StackPanel x:Name="VerticalPanel" Visibility="Collapsed" Margin="5,8"
                         ToolTip="Drag the logo away from the edge to restore the session bar">
                 <Image Source="Assets/labtrack.png" Width="26" Height="26" Cursor="SizeAll"/>
+                <TextBlock x:Name="DockedTimerText" FontSize="9" Foreground="#800000" HorizontalAlignment="Center" Margin="0,5,0,0"/>
                 <Border Height="1" Width="18" Background="#E6DAD2" Margin="0,7,0,6"/>
                 <Button x:Name="DockedEndSessionButton" Style="{StaticResource SessionIconButton}" Width="28" Height="28" Padding="5"
                         ToolTip="End Session and lock this computer" AutomationProperties.Name="End Session and lock this computer"
