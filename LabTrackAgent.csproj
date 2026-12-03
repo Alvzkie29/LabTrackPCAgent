@@ -28,6 +28,8 @@
     <Using Remove="System.Drawing" />
     <Resource Include="Assets\labtrack.png" />
     <Resource Include="Assets\labtrack.ico" />
+    <Resource Include="Assets\um-logo.png" />
+    <Resource Include="Assets\login-bg.jpg" />
   </ItemGroup>
 
   <ItemGroup>

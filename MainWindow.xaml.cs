@@ -32,6 +32,14 @@ public partial class MainWindow : Window
     private bool _classWarned;
 
 
+    // Hide the poster panel when the window is too narrow for a split layout.
+    private void Root_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool wide = e.NewSize.Width >= 960;
+        ArtPanel.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+        ArtColumn.Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+    }
+
     public MainWindow()
     {
         InitializeComponent();

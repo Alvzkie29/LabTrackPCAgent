@@ -26,14 +26,15 @@ public class ApiClient
     {
         // The trailing slash matters: without it, "agent/options" would replace the last part
         // of the base address (".../api") instead of being added after it.
-        _http = new HttpClient
+        // IPv4 first: see Ipv4FirstConnector.
+        _http = new HttpClient(Ipv4FirstConnector.CreateHandler())
         {
             BaseAddress = new Uri(config.ApiBaseUrl.TrimEnd('/') + "/"),
             Timeout = TimeSpan.FromSeconds(4)
         };
         if (!string.IsNullOrWhiteSpace(config.MasterPcUrl))
         {
-            _master = new HttpClient
+            _master = new HttpClient(Ipv4FirstConnector.CreateHandler())
             {
                 BaseAddress = new Uri(config.MasterPcUrl.TrimEnd('/') + "/"),
                 Timeout = TimeSpan.FromSeconds(4)
