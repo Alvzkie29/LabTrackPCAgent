@@ -921,6 +921,15 @@
                             Click="ChooseOtherButton_Click"
                             Margin="0,0,0,12"/>
 
+                        <TextBlock
+                            x:Name="ClassListLabel"
+                            Text="YOUR CLASSES IN THIS LAB TODAY"
+                            Foreground="#957E77"
+                            FontSize="10"
+                            FontWeight="SemiBold"
+                            Visibility="Collapsed"
+                            Margin="2,0,0,9"/>
+
                         <ComboBox
                             x:Name="OtherClassesBox"
                             Style="{StaticResource ModernClassSelector}"

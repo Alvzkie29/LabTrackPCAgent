@@ -531,17 +531,26 @@ public partial class MainWindow : Window
         WelcomeText.Text = $"Welcome, {fullName}";
         ConfirmStatusText.Text = string.Empty;
 
-        OtherClassesBox.ItemsSource = options.Alternatives;
+        // The dropdown always lists all of the student's classes in this lab today, with the
+        // recommended one first and already selected, so the student can still pick another.
+        var classes = new List<SectionOption>();
+        if (options.Suggested is not null)
+        {
+            options.Suggested.IsRecommended = true;
+            classes.Add(options.Suggested);
+        }
+        classes.AddRange(options.Alternatives);
+
+        OtherClassesBox.ItemsSource = classes;
         OtherClassesBox.DisplayMemberPath = nameof(SectionOption.Display);
-        OtherClassesBox.SelectedIndex = -1;
+        OtherClassesBox.SelectedIndex = options.Suggested is not null ? 0 : -1;
 
         var hasSuggestion = options.Suggested is not null;
-        var hasAlternatives = options.Alternatives.Count > 0;
 
         if (hasSuggestion)
         {
-            PromptText.Text = "This session matches your assigned schedule.";
-            SuggestedLabel.Text = "YOUR ASSIGNED SESSION";
+            PromptText.Text = "This session matches your assigned schedule. You can choose a different class from the list below.";
+            SuggestedLabel.Text = "RECOMMENDED SESSION";
             SuggestedText.Text = options.Suggested!.Display;
             SuggestedEligibilityText.Text = options.Suggested.EligibilityMessage;
             SuggestedEligibilityText.Foreground = options.Suggested.CanConfirm
@@ -556,9 +565,11 @@ public partial class MainWindow : Window
             SuggestedEligibilityText.Foreground = System.Windows.Media.Brushes.DarkGoldenrod;
         }
 
-        YesButton.Visibility = hasSuggestion ? Visibility.Visible : Visibility.Collapsed;
-        ChooseOtherButton.Visibility = hasSuggestion && hasAlternatives ? Visibility.Visible : Visibility.Collapsed;
-        SetListVisible(!hasSuggestion && hasAlternatives);
+        // One button records whatever is selected in the dropdown.
+        YesButton.Visibility = Visibility.Collapsed;
+        ChooseOtherButton.Visibility = Visibility.Collapsed;
+        SetListVisible(classes.Count > 0);
+        OtherClassesBox_SelectionChanged(OtherClassesBox, null!);
 
         SetConfirmControlsEnabled(true);
         LoginPanel.Visibility = Visibility.Collapsed;
@@ -569,6 +580,7 @@ public partial class MainWindow : Window
     private void SetListVisible(bool visible)
     {
         var state = visible ? Visibility.Visible : Visibility.Collapsed;
+        ClassListLabel.Visibility = state;
         OtherClassesBox.Visibility = state;
         RecordSelectedButton.Visibility = state;
         SelectionEligibilityText.Visibility = state;

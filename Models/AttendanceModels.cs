@@ -29,8 +29,11 @@ public class SectionOption
     public string EligibilityStatus { get; set; } = string.Empty;
     public string EligibilityMessage { get; set; } = "Session eligibility is unavailable. Please contact laboratory staff.";
 
+    /// <summary>Set by the agent (not the server) on the class the system recommends.</summary>
+    public bool IsRecommended { get; set; }
+
     public string EligibilityLabel => CanConfirm
-        ? "Available now - assigned to you"
+        ? IsRecommended ? "Recommended - available now" : "Available now - assigned to you"
         : $"Unavailable - {EligibilityMessage}";
 
     public string Display =>
