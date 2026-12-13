@@ -831,6 +831,16 @@
                             IsDefault="True"
                             Click="LoginButton_Click"/>
 
+                        <!-- Whether this PC can reach the LabTrack Server; checked every 30 seconds -->
+                        <TextBlock
+                            x:Name="ConnectionText"
+                            Foreground="#847A75"
+                            FontSize="11.5"
+                            TextWrapping="Wrap"
+                            Margin="2,12,2,0"
+                            Text="Checking the connection to the LabTrack Server..."
+                            AutomationProperties.LiveSetting="Polite"/>
+
                         <!-- Shown only when neither the server nor the Master PC can be reached -->
                         <StackPanel x:Name="EmergencyPanel"
                                     Visibility="Collapsed"

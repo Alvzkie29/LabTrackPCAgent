@@ -46,6 +46,14 @@ public partial class MainWindow : Window
 
         _config = AgentConfig.Load();
         _api = new ApiClient(_config);
+        _api.Searching += ShowSearching;
+        Loaded += async (_, _) =>
+        {
+            _connectionTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+            _connectionTimer.Tick += async (_, _) => await CheckConnectionAsync();
+            _connectionTimer.Start();
+            await CheckConnectionAsync();
+        };
 
         _lockActive = _config.LockEnabled;
         if (_lockActive)
@@ -279,11 +287,20 @@ public partial class MainWindow : Window
         StatusText.Text = "Signing in...";
 
         var login = await _api.LoginAsync(studentId, password);
+        if (login.Unreachable)
+            SetConnection(WarningBrush, "\u25CF Not connected to the LabTrack Server. This PC keeps looking for it every 30 seconds.");
+        else
+        {
+            HideEmergencyOption();
+            SetConnection(ConnectedBrush, _api.Server.Moved
+                ? $"\u25CF Connected to the LabTrack Server at its new address, {_api.Server.Current.Host}."
+                : "\u25CF Connected to the LabTrack Server.");
+        }
         if (!login.Success)
         {
             if (login.Unreachable)
             {
-                await TryMasterPcAsync(studentId, password);
+                await TryMasterPcAsync(studentId, password, login.Error);
                 return;
             }
 
@@ -304,9 +321,7 @@ public partial class MainWindow : Window
             if (!unlock.Success)
             {
                 _api.ClearSession();
-                ShowLoginError(unlock.Unreachable
-                    ? "Can't reach the server right now. Please wait a moment and try again."
-                    : unlock.Error ?? "Could not unlock this computer.");
+                ShowLoginError(unlock.Error ?? "Could not unlock this computer.");
                 return;
             }
 
@@ -336,6 +351,81 @@ public partial class MainWindow : Window
         await LoadClassesAsync();
     }
 
+    // ---------- Connection to the Server (sign-in screen) ----------
+
+    private System.Windows.Threading.DispatcherTimer? _connectionTimer;
+    private bool _checkingConnection;
+
+    private static readonly System.Windows.Media.Brush ConnectedBrush = Frozen("#027A48");
+    private static readonly System.Windows.Media.Brush WorkingBrush = Frozen("#847A75");
+    private static readonly System.Windows.Media.Brush WarningBrush = Frozen("#B54708");
+
+    private static System.Windows.Media.Brush Frozen(string color)
+    {
+        var brush = (System.Windows.Media.SolidColorBrush)new System.Windows.Media.BrushConverter().ConvertFromString(color)!;
+        brush.Freeze();
+        return brush;
+    }
+
+    /// <summary>
+    /// Checks the Server while the sign-in screen is showing. If its address stopped answering (for example
+    /// after the network or hotspot changed), the agent looks for it on the network and switches to it.
+    /// </summary>
+    private async Task CheckConnectionAsync()
+    {
+        if (_checkingConnection || LoginPanel.Visibility != Visibility.Visible) return;
+        _checkingConnection = true;
+        try
+        {
+            switch (await _api.CheckServerAsync())
+            {
+                case ConnectionState.Connected:
+                    SetConnection(ConnectedBrush, "\u25CF Connected to the LabTrack Server.");
+                    HideEmergencyOption();
+                    break;
+                case ConnectionState.FoundAtNewAddress:
+                    SetConnection(ConnectedBrush, $"\u25CF Connected. The LabTrack Server changed its network address and this PC found it at {_api.Server.Current.Host}.");
+                    HideEmergencyOption();
+                    break;
+                default:
+                    SetConnection(WarningBrush, "\u25CF Not connected to the LabTrack Server. This PC keeps looking for it every 30 seconds. "
+                        + "You can still try to sign in. If this message stays, please tell the laboratory assistant.");
+                    break;
+            }
+        }
+        finally
+        {
+            _checkingConnection = false;
+        }
+    }
+
+    private void SetConnection(System.Windows.Media.Brush brush, string text)
+    {
+        ConnectionText.Foreground = brush;
+        ConnectionText.Text = text;
+    }
+
+    /// <summary>While a request looks for the Server at a new address, say so instead of looking frozen.</summary>
+    private void ShowSearching(string message)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.InvokeAsync(() => ShowSearching(message));
+            return;
+        }
+        SetConnection(WorkingBrush, "\u25CF " + message);
+        if (LoginPanel.Visibility == Visibility.Visible && !LoginButton.IsEnabled)
+        {
+            StatusText.Foreground = System.Windows.Media.Brushes.Gray;
+            StatusText.Text = message;
+        }
+        else if (ConfirmPanel.Visibility == Visibility.Visible)
+        {
+            ConfirmStatusText.Foreground = System.Windows.Media.Brushes.Gray;
+            ConfirmStatusText.Text = message;
+        }
+    }
+
     private void ShowLoginError(string message)
     {
         LoginButton.IsEnabled = true;
@@ -344,11 +434,11 @@ public partial class MainWindow : Window
     }
     // ---------- Offline: Master PC fallback, then the emergency code ----------
 
-    private async Task TryMasterPcAsync(string studentId, string password)
+    private async Task TryMasterPcAsync(string studentId, string password, string? serverError)
     {
         if (!_api.HasMasterPc)
         {
-            ShowLoginError("Can't reach the server right now. Please wait a moment and try again.");
+            ShowLoginError(serverError ?? "Can't connect to the LabTrack Server. Please tell the laboratory assistant.");
             ShowEmergencyOption();
             return;
         }
@@ -358,7 +448,7 @@ public partial class MainWindow : Window
         var offline = await _api.OfflineOptionsAsync(studentId, password, _config.PcIdentifier);
         if (offline.Unreachable)
         {
-            ShowLoginError("Can't reach the server or the Master PC. Please tell the laboratory assistant.");
+            ShowLoginError(ConnectionMessages.Both(serverError, offline.Error));
             ShowEmergencyOption();
             return;
         }
@@ -383,6 +473,22 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(_config.EmergencyCodeHash)) return; // no code set for this PC
         EmergencyCodeBox.Clear();
         EmergencyPanel.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>
+    /// The Server answers again: the emergency unlock is no longer needed, so students sign in normally.
+    /// The offline error under the sign-in button is cleared too, unless the student is typing a code.
+    /// </summary>
+    private void HideEmergencyOption()
+    {
+        if (EmergencyPanel.Visibility != Visibility.Visible || EmergencyCodeBox.IsKeyboardFocusWithin) return;
+        EmergencyCodeBox.Clear();
+        EmergencyPanel.Visibility = Visibility.Collapsed;
+        if (LoginButton.IsEnabled)
+        {
+            StatusText.Foreground = ConnectedBrush;
+            StatusText.Text = "The LabTrack Server is back. Please sign in again.";
+        }
     }
 
     private async void EmergencyButton_Click(object sender, RoutedEventArgs e)
@@ -484,9 +590,7 @@ public partial class MainWindow : Window
         var result = await _api.ChangePasswordAsync(_loginPassword, newPassword);
         if (!result.Success)
         {
-            ShowChangeError(result.Unreachable
-                ? "Can't reach the server right now. Please try again."
-                : result.Error ?? "Could not change the password.");
+            ShowChangeError(result.Error ?? "Could not change the password.");
             return;
         }
 
@@ -516,9 +620,7 @@ public partial class MainWindow : Window
         if (!options.Success)
         {
             ResetToLogin();
-            ShowLoginError(options.Unreachable
-                ? "Can't reach the server right now. Please wait a moment and try again."
-                : options.Error ?? "Could not load your class.");
+            ShowLoginError(options.Error ?? "Could not load your class.");
             return;
         }
 
@@ -662,9 +764,7 @@ public partial class MainWindow : Window
 
 
         ConfirmStatusText.Foreground = System.Windows.Media.Brushes.OrangeRed;
-        ConfirmStatusText.Text = result.Unreachable
-            ? "Can't reach the server right now. Please try again."
-            : result.Error ?? "Could not record your attendance.";
+        ConfirmStatusText.Text = result.Error ?? "Could not record your attendance.";
         SetConfirmControlsEnabled(true);
     }
 
