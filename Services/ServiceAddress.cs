@@ -146,7 +146,7 @@ public sealed class ServiceAddress
     {
         var handler = Ipv4FirstConnector.CreateHandler();
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) => Validate(certificate, errors);
-        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(4) };
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8) };
         try
         {
             var baseUri = new UriBuilder(_configured) { Host = host, Port = port }.Uri;

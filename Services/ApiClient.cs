@@ -27,6 +27,13 @@ public class ApiClient
     private const int MaxAttempts = 3;
     private static readonly TimeSpan DelayBetweenAttempts = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// How long one request may take, including the secure handshake. Slow Wi-Fi, a busy hotspot or a
+    /// relayed VPN connection can take several seconds, so this is generous; an address that is simply
+    /// gone still fails fast, because connecting has its own shorter limit (see Ipv4FirstConnector).
+    /// </summary>
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(12);
+
     public ApiClient(AgentConfig config)
     {
         // The trailing slash matters: without it, "agent/options" would replace the last part
@@ -41,7 +48,7 @@ public class ApiClient
         _http = new HttpClient(Follow(_server))
         {
             BaseAddress = serverBase,
-            Timeout = TimeSpan.FromSeconds(4)
+            Timeout = RequestTimeout
         };
         if (!string.IsNullOrWhiteSpace(config.MasterPcUrl))
         {
@@ -51,7 +58,7 @@ public class ApiClient
             _master = new HttpClient(Follow(_masterAddress))
             {
                 BaseAddress = masterBase,
-                Timeout = TimeSpan.FromSeconds(4)
+                Timeout = RequestTimeout
             };
         }
     }
@@ -144,8 +151,8 @@ public class ApiClient
     }
 
     /// <summary>
-    /// Sends a request and retries up to 3 times, but only when the server can't be reached
-    /// (network error or timeout). A real answer from the server, even an error, is returned
+    /// Sends a request and tries up to 3 times, but only when the server can't be reached
+    /// (network error or timeout): the same address again, then wherever the computer is found. A real answer from the server, even an error, is returned
     /// immediately. Login and confirm are safe to repeat, because the server ignores duplicates.
     /// </summary>
     private Task<ApiResult<T>> SendAsync<T>(Func<Task<HttpResponseMessage>> send) => SendAsync<T>(send, _server);
@@ -195,7 +202,13 @@ public class ApiClient
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
                 lastError = ex;
-                // The first failure may mean the computer got a new IP address: look for it once, then retry there.
+                // A single failure is often just a slow or briefly dropped network: try the same address once more first.
+                if (attempt == 1)
+                {
+                    await Task.Delay(DelayBetweenAttempts);
+                    continue;
+                }
+                // Failing again may mean the computer got a new IP address: look for it once, then retry there.
                 if (!searched)
                 {
                     searched = true;

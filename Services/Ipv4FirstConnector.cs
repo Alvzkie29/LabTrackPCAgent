@@ -12,7 +12,7 @@ namespace LabTrackAgent.Services;
 /// </summary>
 public static class Ipv4FirstConnector
 {
-    private static readonly TimeSpan PerAddress = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan PerAddress = TimeSpan.FromSeconds(5); // slow Wi-Fi or a VPN relay can need a few seconds
 
     public static SocketsHttpHandler CreateHandler() => new()
     {

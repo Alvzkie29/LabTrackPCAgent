@@ -355,6 +355,7 @@ public partial class MainWindow : Window
 
     private System.Windows.Threading.DispatcherTimer? _connectionTimer;
     private bool _checkingConnection;
+    private int _failedChecks; // in a row; one slow moment on the network should not show "Not connected"
 
     private static readonly System.Windows.Media.Brush ConnectedBrush = Frozen("#027A48");
     private static readonly System.Windows.Media.Brush WorkingBrush = Frozen("#847A75");
@@ -380,14 +381,22 @@ public partial class MainWindow : Window
             switch (await _api.CheckServerAsync())
             {
                 case ConnectionState.Connected:
+                    _failedChecks = 0;
                     SetConnection(ConnectedBrush, "\u25CF Connected to the LabTrack Server.");
                     HideEmergencyOption();
                     break;
                 case ConnectionState.FoundAtNewAddress:
+                    _failedChecks = 0;
                     SetConnection(ConnectedBrush, $"\u25CF Connected. The LabTrack Server changed its network address and this PC found it at {_api.Server.Current.Host}.");
                     HideEmergencyOption();
                     break;
                 default:
+                    if (++_failedChecks < 2)
+                    {
+                        SetConnection(WorkingBrush, "\u25CF The connection to the LabTrack Server is slow. Checking again...");
+                        _ = RecheckSoonAsync();
+                        break;
+                    }
                     SetConnection(WarningBrush, "\u25CF Not connected to the LabTrack Server. This PC keeps looking for it every 30 seconds. "
                         + "You can still try to sign in. If this message stays, please tell the laboratory assistant.");
                     break;
@@ -397,6 +406,13 @@ public partial class MainWindow : Window
         {
             _checkingConnection = false;
         }
+    }
+
+    /// <summary>After a first failed check, look again in a few seconds instead of waiting for the next 30-second check.</summary>
+    private async Task RecheckSoonAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(5));
+        await CheckConnectionAsync();
     }
 
     private void SetConnection(System.Windows.Media.Brush brush, string text)
