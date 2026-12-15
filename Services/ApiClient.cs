@@ -40,11 +40,13 @@ public class ApiClient
         // of the base address (".../api") instead of being added after it.
         // IPv4 first: see Ipv4FirstConnector.
         // Both follow their computer to a new IP address (see ServiceAddress); where it was last found is
-        // remembered in ProgramData, so a restarted agent goes straight there.
+        // remembered in ProgramData, so a restarted agent goes straight there. When NetBird is installed on
+        // this PC, the computer is also looked for at its NetBird address, so the LAN is used when it works
+        // and NetBird when it doesn't (see NetBirdPeers).
         var saveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "LabTrack", "Agent");
         var serverBase = new Uri(config.ApiBaseUrl.TrimEnd('/') + "/");
         _server = new ServiceAddress("Server", serverBase, "agent/health", LabTrackCertificates.Accepts,
-            LabTrackCertificates.TrustedComputerNames, Path.Combine(saveFolder, "server-address.json"));
+            LabTrackCertificates.TrustedComputerNames, Path.Combine(saveFolder, "server-address.json"), NetBirdPeers.AddressesAsync);
         _http = new HttpClient(Follow(_server))
         {
             BaseAddress = serverBase,
@@ -54,7 +56,7 @@ public class ApiClient
         {
             var masterBase = new Uri(config.MasterPcUrl.TrimEnd('/') + "/");
             _masterAddress = new ServiceAddress("Master PC", masterBase, "health", LabTrackCertificates.Accepts,
-                LabTrackCertificates.TrustedComputerNames, Path.Combine(saveFolder, "master-address.json"));
+                LabTrackCertificates.TrustedComputerNames, Path.Combine(saveFolder, "master-address.json"), NetBirdPeers.AddressesAsync);
             _master = new HttpClient(Follow(_masterAddress))
             {
                 BaseAddress = masterBase,

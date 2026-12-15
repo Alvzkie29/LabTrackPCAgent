@@ -26,6 +26,7 @@ public sealed class ServiceAddress
     private readonly string _healthPath;
     private readonly Func<X509Certificate2, SslPolicyErrors, bool> _accepts;
     private readonly Func<IEnumerable<string>> _extraNames;
+    private readonly Func<CancellationToken, Task<IEnumerable<string>>>? _extraAddresses;
     private readonly string? _saveFile;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ConcurrentDictionary<string, byte> _names = new(StringComparer.OrdinalIgnoreCase);
@@ -34,13 +35,15 @@ public sealed class ServiceAddress
     private volatile Uri _current;
 
     public ServiceAddress(string name, Uri configured, string healthPath,
-        Func<X509Certificate2, SslPolicyErrors, bool> accepts, Func<IEnumerable<string>>? extraNames = null, string? saveFile = null)
+        Func<X509Certificate2, SslPolicyErrors, bool> accepts, Func<IEnumerable<string>>? extraNames = null, string? saveFile = null,
+        Func<CancellationToken, Task<IEnumerable<string>>>? extraAddresses = null)
     {
         Name = name;
         _configured = configured.AbsoluteUri.EndsWith('/') ? configured : new Uri(configured.AbsoluteUri + "/");
         _healthPath = healthPath;
         _accepts = accepts;
         _extraNames = extraNames ?? (() => []);
+        _extraAddresses = extraAddresses;
         _saveFile = saveFile;
         _current = _configured;
         Load();
@@ -98,11 +101,20 @@ public sealed class ServiceAddress
             var byName = FirstWorkingAsync(known, port, stop.Token);
             var byScan = Task.Run(async () =>
                 await FirstWorkingAsync(await OpenPortsOnLocalNetworkAsync(port, stop.Token), port, stop.Token), stop.Token);
+            // 3. At the same time, other addresses it may have, such as its NetBird address (see NetBirdPeers).
+            var byExtra = _extraAddresses is null ? Task.FromResult<string?>(null) : Task.Run(async () =>
+                await FirstWorkingAsync((await _extraAddresses(stop.Token)).Except(known, StringComparer.OrdinalIgnoreCase).ToList(),
+                    port, stop.Token), stop.Token);
             string? found = null;
             try
             {
-                var first = await Task.WhenAny(byName, byScan);
-                found = await first ?? await (first == byName ? byScan : byName);
+                var searches = new List<Task<string?>> { byName, byScan, byExtra };
+                while (found is null && searches.Count > 0)
+                {
+                    var first = await Task.WhenAny(searches);
+                    searches.Remove(first);
+                    found = await first;
+                }
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
             stop.Cancel();
